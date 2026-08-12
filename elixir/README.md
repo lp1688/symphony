@@ -149,6 +149,10 @@ Notes:
 - `tracker.required_labels` is optional. When set, an issue must have every
   configured label to dispatch or continue running. Label matching ignores
   case and surrounding whitespace. A blank configured label matches no issue.
+- `tracker.pause_labels` is optional and defaults to `[]`. An issue carrying any
+  configured pause label is not dispatched and does not continue; a running agent
+  stops when the label appears. Matching follows the same rules as
+  `tracker.required_labels`.
 - Safer Codex defaults are used when policy fields are omitted:
   - `codex.approval_policy` defaults to `{"reject":{"sandbox_approval":true,"rules":true,"mcp_elicitations":true}}`
   - `codex.thread_sandbox` defaults to `workspace-write`
@@ -251,6 +255,9 @@ codex:
 - Reads and identity: polling is scoped to the configured repository; `issue.id` is the
   repository issue number, `issue.identifier` is `GH-<number>`, hidden or deleted `404` issues are
   omitted on refresh, and pull requests returned by the Issues API are not dispatchable.
+- Pause labels: since GitHub Issues has only `open`/`closed` states, use
+  `tracker.pause_labels` (e.g. `symphony:human-review`) for workflow stages that wait on a
+  human; a labeled issue is not dispatched and a running agent stops when the label appears.
 - Tool and auth: `github_api` accepts a relative REST `path` plus optional `params` and JSON
   `body`; Symphony executes it host-side with the session-bound token, strips `GITHUB_TOKEN` and
   configured `$VAR` token names from the Codex child, and leaves raw tool access limited by that

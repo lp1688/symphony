@@ -440,6 +440,19 @@ defmodule SymphonyElixir.WorkspaceAndConfigTest do
     refute Issue.routable?(%{issue | dispatchable: false}, ["symphony"])
   end
 
+  test "tracker issue routing pauses on any pause label" do
+    issue = %Issue{labels: [" Symphony ", " Symphony:Human-Review "], dispatchable: true}
+
+    assert Issue.routable?(issue, ["symphony"], [])
+    refute Issue.routable?(issue, ["symphony"], ["symphony:human-review"])
+    refute Issue.routable?(issue, [], ["SYMPHONY:HUMAN-REVIEW"])
+    refute Issue.routable?(issue, [], [" symphony:human-review "])
+    assert Issue.routable?(issue, [], [" "])
+    assert Issue.routable?(issue, [], [])
+    assert Issue.routable?(%{issue | labels: ["symphony"]}, [], ["symphony:human-review"])
+    refute Issue.routable?(%{issue | dispatchable: false}, [], [])
+  end
+
   test "linear client normalizes blockers from inverse relations" do
     raw_issue = %{
       "id" => "issue-1",
@@ -786,6 +799,32 @@ defmodule SymphonyElixir.WorkspaceAndConfigTest do
     assert Orchestrator.should_dispatch_issue_for_test(%{issue | labels: ["Symphony", "JavaScript"]}, state)
   end
 
+  test "issue with a pause label is not dispatch-eligible" do
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_pause_labels: ["symphony:human-review"]
+    )
+
+    state = %Orchestrator.State{
+      max_concurrent_agents: 3,
+      running: %{},
+      claimed: MapSet.new(),
+      codex_totals: %{input_tokens: 0, output_tokens: 0, total_tokens: 0, seconds_running: 0},
+      retry_attempts: %{}
+    }
+
+    issue = %Issue{
+      id: "paused-1",
+      identifier: "MT-1010",
+      title: "Waiting on human review",
+      state: "Todo",
+      labels: ["symphony:human-review"],
+      dispatchable: true
+    }
+
+    refute Orchestrator.should_dispatch_issue_for_test(issue, state)
+    assert Orchestrator.should_dispatch_issue_for_test(%{issue | labels: []}, state)
+  end
+
   test "provider-marked ready issue remains dispatch-eligible" do
     state = %Orchestrator.State{
       max_concurrent_agents: 3,
@@ -1011,6 +1050,7 @@ defmodule SymphonyElixir.WorkspaceAndConfigTest do
     assert config.tracker.api_key == nil
     assert config.tracker.project_slug == nil
     assert config.tracker.required_labels == []
+    assert config.tracker.pause_labels == []
     assert config.workspace.root == Path.join(System.tmp_dir!(), "symphony_workspaces")
     assert config.worker.max_concurrent_agents_per_host == nil
     assert config.agent.max_concurrent_agents == 10
@@ -1050,6 +1090,12 @@ defmodule SymphonyElixir.WorkspaceAndConfigTest do
 
     write_workflow_file!(Workflow.workflow_file_path(), tracker_required_labels: [" "])
     assert Config.settings!().tracker.required_labels == [""]
+
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_pause_labels: [" Symphony:Human-Review ", "SYMPHONY:HUMAN-REVIEW"]
+    )
+
+    assert Config.settings!().tracker.pause_labels == ["symphony:human-review"]
 
     write_workflow_file!(Workflow.workflow_file_path(),
       codex_command: "codex --config 'model=\"gpt-5.5\"' app-server"

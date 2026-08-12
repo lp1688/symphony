@@ -50,14 +50,25 @@ defmodule SymphonyElixir.Tracker.Issue do
     labels
   end
 
-  @spec routable?(t(), [String.t()]) :: boolean()
-  def routable?(%__MODULE__{dispatchable: true, labels: labels}, required_labels)
-      when is_list(labels) and is_list(required_labels) do
+  @spec routable?(t(), [String.t()], [String.t()]) :: boolean()
+  def routable?(issue, required_labels, pause_labels \\ [])
+
+  def routable?(%__MODULE__{dispatchable: true, labels: labels}, required_labels, pause_labels)
+      when is_list(labels) and is_list(required_labels) and is_list(pause_labels) do
     issue_labels = MapSet.new(labels, &normalize_label/1)
-    Enum.all?(required_labels, &MapSet.member?(issue_labels, normalize_label(&1)))
+
+    Enum.all?(required_labels, &MapSet.member?(issue_labels, normalize_label(&1))) and
+      not paused?(issue_labels, pause_labels)
   end
 
-  def routable?(%__MODULE__{}, _required_labels), do: false
+  def routable?(%__MODULE__{}, _required_labels, _pause_labels), do: false
+
+  defp paused?(issue_labels, pause_labels) do
+    Enum.any?(pause_labels, fn label ->
+      normalized_label = normalize_label(label)
+      normalized_label != "" and MapSet.member?(issue_labels, normalized_label)
+    end)
+  end
 
   defp normalize_label(label) when is_binary(label) do
     label

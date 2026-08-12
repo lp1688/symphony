@@ -1019,6 +1019,98 @@ defmodule SymphonyElixir.CoreTest do
              AgentRunner.continue_with_issue_for_test(issue, fetcher)
   end
 
+  test "reconcile stops running issue when a pause label is applied" do
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_pause_labels: ["symphony:human-review"]
+    )
+
+    issue_id = "issue-paused"
+
+    agent_pid =
+      spawn(fn ->
+        receive do
+          :stop -> :ok
+        end
+      end)
+
+    state = %Orchestrator.State{
+      running: %{
+        issue_id => %{
+          pid: agent_pid,
+          ref: nil,
+          identifier: "MT-570",
+          issue: %Issue{
+            id: issue_id,
+            identifier: "MT-570",
+            state: "In Progress",
+            labels: ["symphony"]
+          },
+          started_at: DateTime.utc_now()
+        }
+      },
+      claimed: MapSet.new([issue_id]),
+      codex_totals: %{input_tokens: 0, output_tokens: 0, total_tokens: 0, seconds_running: 0},
+      retry_attempts: %{}
+    }
+
+    issue = %Issue{
+      id: issue_id,
+      identifier: "MT-570",
+      state: "In Progress",
+      title: "Paused active issue",
+      labels: ["symphony", " Symphony:Human-Review "],
+      dispatchable: true
+    }
+
+    updated_state = Orchestrator.reconcile_issue_states_for_test([issue], state)
+
+    refute Map.has_key?(updated_state.running, issue_id)
+    refute MapSet.member?(updated_state.claimed, issue_id)
+    refute Process.alive?(agent_pid)
+  end
+
+  test "agent runner does not continue after a pause label is applied" do
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_pause_labels: ["symphony:human-review"]
+    )
+
+    issue = %Issue{
+      id: "issue-pause-continuation",
+      identifier: "MT-571",
+      title: "Stop after pause",
+      state: "In Progress",
+      labels: ["symphony"],
+      dispatchable: true
+    }
+
+    refreshed_issue = %{issue | labels: ["symphony", "symphony:human-review"]}
+    fetcher = fn ["issue-pause-continuation"] -> {:ok, [refreshed_issue]} end
+
+    assert {:done, ^refreshed_issue} =
+             AgentRunner.continue_with_issue_for_test(issue, fetcher)
+  end
+
+  test "agent runner continues when a pause label is removed" do
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_pause_labels: ["symphony:human-review"]
+    )
+
+    issue = %Issue{
+      id: "issue-pause-resume",
+      identifier: "MT-572",
+      title: "Resume after unpause",
+      state: "In Progress",
+      labels: ["symphony", "symphony:human-review"],
+      dispatchable: true
+    }
+
+    refreshed_issue = %{issue | labels: ["symphony"]}
+    fetcher = fn ["issue-pause-resume"] -> {:ok, [refreshed_issue]} end
+
+    assert {:continue, ^refreshed_issue} =
+             AgentRunner.continue_with_issue_for_test(issue, fetcher)
+  end
+
   test "normal worker exit schedules active-state continuation retry" do
     issue_id = "issue-resume"
     ref = make_ref()
