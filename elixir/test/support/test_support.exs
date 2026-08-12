@@ -107,6 +107,10 @@ defmodule SymphonyElixir.TestSupport do
           max_turns: 20,
           max_retry_backoff_ms: 300_000,
           max_concurrent_agents_by_state: %{},
+          agent_kind: nil,
+          kimi_command: nil,
+          kimi_mode: nil,
+          kimi_mcp_servers: nil,
           codex_command: "codex app-server",
           codex_approval_policy: %{reject: %{sandbox_approval: true, rules: true, mcp_elicitations: true}},
           codex_thread_sandbox: "workspace-write",
@@ -145,6 +149,10 @@ defmodule SymphonyElixir.TestSupport do
     max_turns = Keyword.get(config, :max_turns)
     max_retry_backoff_ms = Keyword.get(config, :max_retry_backoff_ms)
     max_concurrent_agents_by_state = Keyword.get(config, :max_concurrent_agents_by_state)
+    agent_kind = Keyword.get(config, :agent_kind)
+    kimi_command = Keyword.get(config, :kimi_command)
+    kimi_mode = Keyword.get(config, :kimi_mode)
+    kimi_mcp_servers = Keyword.get(config, :kimi_mcp_servers)
     codex_command = Keyword.get(config, :codex_command)
     codex_approval_policy = Keyword.get(config, :codex_approval_policy)
     codex_thread_sandbox = Keyword.get(config, :codex_thread_sandbox)
@@ -186,6 +194,8 @@ defmodule SymphonyElixir.TestSupport do
         "  max_turns: #{yaml_value(max_turns)}",
         "  max_retry_backoff_ms: #{yaml_value(max_retry_backoff_ms)}",
         "  max_concurrent_agents_by_state: #{yaml_value(max_concurrent_agents_by_state)}",
+        agent_kind && "  kind: #{yaml_value(agent_kind)}",
+        kimi_yaml(kimi_command, kimi_mode, kimi_mcp_servers),
         "codex:",
         "  command: #{yaml_value(codex_command)}",
         "  approval_policy: #{yaml_value(codex_approval_policy)}",
@@ -252,6 +262,19 @@ defmodule SymphonyElixir.TestSupport do
       ssh_hosts not in [nil, []] && "  ssh_hosts: #{yaml_value(ssh_hosts)}",
       !is_nil(max_concurrent_agents_per_host) &&
         "  max_concurrent_agents_per_host: #{yaml_value(max_concurrent_agents_per_host)}"
+    ]
+    |> Enum.reject(&(&1 in [nil, false]))
+    |> Enum.join("\n")
+  end
+
+  defp kimi_yaml(nil, nil, nil), do: nil
+
+  defp kimi_yaml(command, mode, mcp_servers) do
+    [
+      "kimi:",
+      command && "  command: #{yaml_value(command)}",
+      mode && "  mode: #{yaml_value(mode)}",
+      mcp_servers && "  mcp_servers: #{yaml_value(mcp_servers)}"
     ]
     |> Enum.reject(&(&1 in [nil, false]))
     |> Enum.join("\n")
